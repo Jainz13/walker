@@ -1,0 +1,5 @@
+{
+  "name": "Walk Simulator",
+  "description": "A test tool for generating simulated walks and runs with exact steps, distance, and heart rate curves, plus a demo activity log.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --color-ground: #f2f5f6;
+  --color-panel: #ffffff;
+  --color-line: #dde4e7;
+  --color-ink: #13242d;
+  --color-soft: #4f646e;
+  --color-walk: #9cc3c9;
+  --color-run: #1f7a86;
+  --color-heart: #c2343a;
+  --color-action: #0e5461;
+  --color-on-action: #ffffff;
+  --color-tonal: #dde8ea;
+  --color-field: #0e3f48;
+  --color-on-field: #ffffff;
+  --color-field-soft: #b3d3d8;
+  --color-field-line: #2a5c66;
+  --color-field-tonal: #1d525c;
+  --color-field-walk: #2f6d78;
+  --color-field-run: #5fb4c0;
+  --color-field-heart: #ff9a92;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ground: #0c1418;
+    --color-panel: #152128;
+    --color-line: #26363e;
+    --color-ink: #e8eff1;
+    --color-soft: #9bb0b9;
+    --color-walk: #3f6a72;
+    --color-run: #4db3c0;
+    --color-heart: #ff8a85;
+    --color-action: #8ad3dc;
+    --color-on-action: #0c1418;
+    --color-tonal: #22343b;
+    --color-field: #0b333b;
+    color-scheme: dark;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+  font-family: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.figure-font {
+  font-family: 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
