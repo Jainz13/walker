@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#0C1418</color>
+    <color name="panel">#152128</color>
+    <color name="line">#26363E</color>
+    <color name="ink">#E8EFF1</color>
+    <color name="soft">#9BB0B9</color>
+    <color name="walk">#3F6A72</color>
+    <color name="run">#4DB3C0</color>
+    <color name="heart">#FF8A85</color>
+    <color name="action">#8AD3DC</color>
+    <color name="on_action">#0C1418</color>
+    <color name="tonal">#22343B</color>
+    <color name="field">#0B333B</color>
+    <bool name="light_bars">false</bool>
+</resources>

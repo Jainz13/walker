@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#F2F5F6</color>
+    <color name="panel">#FFFFFF</color>
+    <color name="line">#DDE4E7</color>
+    <color name="ink">#13242D</color>
+    <color name="soft">#4F646E</color>
+    <color name="walk">#9CC3C9</color>
+    <color name="run">#1F7A86</color>
+    <color name="heart">#C2343A</color>
+    <color name="action">#0E5461</color>
+    <color name="on_action">#FFFFFF</color>
+    <color name="tonal">#DDE8EA</color>
+    <color name="field">#0E3F48</color>
+    <color name="icon_ground">#0E3F48</color>
+    <color name="on_field">#FFFFFF</color>
+    <color name="field_soft">#B3D3D8</color>
+    <color name="field_line">#2A5C66</color>
+    <color name="field_tonal">#1D525C</color>
+    <color name="field_walk">#2F6D78</color>
+    <color name="field_run">#5FB4C0</color>
+    <color name="field_heart">#FF9A92</color>
+    <bool name="light_bars">true</bool>
+</resources>
