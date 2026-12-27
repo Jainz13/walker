@@ -38,14 +38,23 @@ jobs:
           echo "SDK_DIR=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
       - name: Build
         run: sh ./build.sh
+      - name: Check that it installs over the APK in the repository
+        run: |
+          aapt2 dump badging dist/WalkSimulator.apk | head -1
+          key() { apksigner verify --min-sdk-version 34 --print-certs "$1" | grep 'certificate SHA-256'; }
+          key dist/WalkSimulator.apk
+          test "$(key dist/WalkSimulator.apk)" = "$(key ../WalkSimulator.apk)"
       - name: Test
         run: sh ./run-tests.sh
-      - name: Keep the APK and the pictures of the screens
-        if: always()
-        uses: actions/upload-artifact@v6
+      - name: Keep the APK, ready to install
+        uses: actions/upload-artifact@v7
         with:
-          name: walk-simulator
-          path: |
-            walk-simulator/dist/WalkSimulator.apk
-            walk-simulator/build/shots
+          path: walk-simulator/dist/WalkSimulator.apk
+          archive: false
+      - name: Keep pictures of the screens
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: walk-simulator/build/shots
           if-no-files-found: ignore

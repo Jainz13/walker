@@ -102,7 +102,29 @@ public class ScreensTest {
         int w = a.getResources().getDisplayMetrics().widthPixels;
         int phone = Math.round(800 * a.getResources().getDisplayMetrics().density);
         draw(a, root, w, View.MeasureSpec.makeMeasureSpec(phone, View.MeasureSpec.EXACTLY), dir, name);
+        List<String> cut = new ArrayList<>();
+        findCut(root, cut);
+        assertTrue(name + " cuts text: " + cut, cut.isEmpty());
         draw(a, root, w, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), dir, name + "-all");
+    }
+
+    /** Finds text that doesn't fit: a single line wider than its place, or a word broken in two. */
+    static void findCut(View v, List<String> into) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) findCut(((ViewGroup) v).getChildAt(i), into);
+        }
+        if (!(v instanceof TextView) || v instanceof EditText) return;
+        android.text.Layout l = ((TextView) v).getLayout();
+        if (l == null || l.getText().length() == 0) return;
+        String s = l.getText().toString();
+        int room = v.getWidth() - ((TextView) v).getCompoundPaddingLeft() - ((TextView) v).getCompoundPaddingRight();
+        for (int i = 0; i < l.getLineCount(); i++) {
+            if (l.getLineWidth(i) > room + 1) into.add("\"" + s + "\" needs " + l.getLineWidth(i) + ", has " + room);
+            int end = l.getLineEnd(i);
+            if (end < s.length() && Character.isLetterOrDigit(s.charAt(end - 1))
+                    && Character.isLetterOrDigit(s.charAt(end))) into.add("\"" + s + "\" breaks a word");
+        }
     }
 
     static void draw(Activity a, View root, int w, int high, String dir, String name) throws IOException {
@@ -537,15 +559,19 @@ public class ScreensTest {
 
     // ---- The device ----
 
+    /** Drops the screens opened so far, so that the next one is the only one. */
+    static void forget(Activity a) {
+        while (shadowOf(a).getNextStartedActivityForResult() != null) {}
+        while (shadowOf(a).getNextStartedActivity() != null) {}
+    }
+
     /** Taps Change, opens the picker, and leaves it on its first screen. */
     GearActivity picker(Activity from) {
+        forget(from);
         tap(from, "Change");
-        Intent last = null;
-        for (ShadowActivity.IntentForResult r; (r = shadowOf(from).getNextStartedActivityForResult()) != null;) {
-            last = r.intent;
-        }
-        assertEquals(GearActivity.class.getName(), last.getComponent().getClassName());
-        GearActivity g = Robolectric.buildActivity(GearActivity.class, last).setup().get();
+        Intent i = shadowOf(from).getNextStartedActivityForResult().intent;
+        assertEquals(GearActivity.class.getName(), i.getComponent().getClassName());
+        GearActivity g = Robolectric.buildActivity(GearActivity.class, i).setup().get();
         idle();
         return g;
     }
@@ -662,11 +688,11 @@ public class ScreensTest {
         DetailActivity d = Robolectric.buildActivity(DetailActivity.class,
                 new Intent().putExtra("id", id)).setup().get();
         idle();
+        forget(d);
         tap(d, "Edit");
-        Intent last = null;
-        for (Intent i; (i = shadowOf(d).getNextStartedActivity()) != null;) last = i;
-        assertEquals(TypedRunActivity.class.getName(), last.getComponent().getClassName());
-        TypedRunActivity e = Robolectric.buildActivity(TypedRunActivity.class, last).setup().get();
+        Intent i = shadowOf(d).getNextStartedActivity();
+        assertEquals(TypedRunActivity.class.getName(), i.getComponent().getClassName());
+        TypedRunActivity e = Robolectric.buildActivity(TypedRunActivity.class, i).setup().get();
         idle();
         return e;
     }
