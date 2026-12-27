@@ -120,10 +120,13 @@ public class ScreensTest {
         String s = l.getText().toString();
         int room = v.getWidth() - ((TextView) v).getCompoundPaddingLeft() - ((TextView) v).getCompoundPaddingRight();
         for (int i = 0; i < l.getLineCount(); i++) {
-            if (l.getLineWidth(i) > room + 1) into.add("\"" + s + "\" needs " + l.getLineWidth(i) + ", has " + room);
-            int end = l.getLineEnd(i);
-            if (end < s.length() && Character.isLetterOrDigit(s.charAt(end - 1))
-                    && Character.isLetterOrDigit(s.charAt(end))) into.add("\"" + s + "\" breaks a word");
+            // The width without the space a line ends with.
+            if (l.getLineMax(i) > room + 1) into.add("\"" + s + "\" needs " + l.getLineMax(i) + ", has " + room);
+            int end = l.getLineEnd(i), from = end, to = end;
+            while (from > 0 && !Character.isWhitespace(s.charAt(from - 1))) from--;
+            while (to < s.length() && !Character.isWhitespace(s.charAt(to))) to++;
+            // A package name is too long for any line and may break.
+            if (from < end && to > end && to - from < 25) into.add("\"" + s.substring(from, to) + "\" is broken in two");
         }
     }
 

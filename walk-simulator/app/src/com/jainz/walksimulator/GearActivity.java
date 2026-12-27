@@ -69,8 +69,12 @@ public class GearActivity extends BaseActivity {
         b.putString("model", model);
     }
 
-    /** Starts on the group that holds the chosen device; one that was typed is filled in again. */
+    /**
+     * Starts on the group that holds the chosen device, or on the first when there is none yet. One
+     * that was typed is filled in again.
+     */
     private void open() {
+        if (chosen.equals(Gear.NONE)) return;
         for (int i = 0; i < Gear.GROUPS.length; i++) {
             if (devices(i).contains(chosen)) {
                 group = i;
