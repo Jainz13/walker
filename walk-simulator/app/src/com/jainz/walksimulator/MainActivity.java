@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.health.connect.HealthConnectManager;
 import android.os.Bundle;
@@ -33,6 +34,8 @@ public class MainActivity extends BaseActivity {
     private static final int ASK_HEALTH = 1;
     private static final int ASK_NOTIFY = 2;
     private static final int PICK_GEAR = 3;
+    private static final String PREFS = "walk_simulator_prefs";
+    private static final String KEY_AUTO = "record_as_automatic";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
@@ -52,16 +55,20 @@ public class MainActivity extends BaseActivity {
     private boolean renaming;
     private static final String[] TESTS = {Preset.QUICK, Preset.WALK, Preset.RUN, Preset.HOLD, Preset.DAY};
     private static final String[] TEST_NAMES = {"Quick", "Walk", "Run", "Hold", "Day"};
+    private static final String[] RECORD_MODES = {"Manual", "Automatic"};
     private static final int[] LENGTHS = {5, 10, 20, 30};
     private static final int[] TARGETS = {100, 110, 120, 130, 140, 150, 160};
     // The watch app starts on the same choices.
     private int test = 0;
     private int length = 1;
     private int target = 2;
+    private SharedPreferences prefs;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         frame = Ui.frame(this);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        Health.setRecordAsAutomatic(prefs.getBoolean(KEY_AUTO, false));
         tab = getIntent().getIntExtra("tab", 0);
         if (b != null) {
             liveAfterAsking = b.getString("live");
@@ -243,6 +250,15 @@ public class MainActivity extends BaseActivity {
         Ui.choice(f, "Device", gear.name(), true, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivityForResult(GearActivity.pick(MainActivity.this, gear), PICK_GEAR);
+            }
+        });
+        Ui.above(Ui.text(f, "Recording method (testing)", 14, R.color.field_soft, false), 16);
+        Ui.segments(f, RECORD_MODES, Health.isRecordAsAutomatic() ? 1 : 0, true, new Ui.Picked() {
+            @Override public void picked(int i) {
+                boolean auto = i == 1;
+                prefs.edit().putBoolean(KEY_AUTO, auto).apply();
+                Health.setRecordAsAutomatic(auto);
+                render();
             }
         });
         if (connect(f)) return;
