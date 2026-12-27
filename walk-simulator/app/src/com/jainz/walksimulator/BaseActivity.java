@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.TimePicker;
 import android.widget.Toast;
+import com.jainz.walksimulator.core.Gear;
 import com.jainz.walksimulator.core.Plan;
 import com.jainz.walksimulator.core.Preset;
 import com.jainz.walksimulator.core.Titles;
@@ -63,7 +64,7 @@ abstract class BaseActivity extends Activity {
 
     // ---- Writing ----
 
-    /** The name box of a dialog, with the title it will be saved under shown below it. */
+    /** The name box of a dialog, with the name the workout will have shown below it. */
     private EditText nameBox(AlertDialog.Builder d, final Preset p) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -92,28 +93,56 @@ abstract class BaseActivity extends Activity {
     }
 
     private static String preview(Preset p, String name) {
-        return p.writeSession ? "Saved as \"" + Titles.of(name) + "\""
-                : "This test saves no workout, so the name shows only in this app.";
+        if (p.savesWorkout()) return "Saved as \"" + nameOr(name, p.name) + "\"";
+        return (p.writeSession && p.gear.kind.equals(Gear.PHONE) ? "A phone" : "This test")
+                + " saves no workout, so the name shows only in this app.";
+    }
+
+    /** What was typed, or the test's own name when the box is empty. */
+    private static String nameOr(String typed, String own) {
+        String s = Titles.of(typed);
+        return s.isEmpty() ? own : s;
     }
 
     private static Preset named(Preset p, EditText name) {
         Preset n = p.copy();
-        n.name = Titles.clean(name.getText().toString());
+        n.name = nameOr(name.getText().toString(), p.name);
         return n;
+    }
+
+    /** What a test puts in, for a dialog. */
+    private static String contents(Preset p) {
+        Plan plan = Plan.of(p);
+        String heart = Ui.heart(plan, plan.minutes);
+        return Ui.totals(plan, plan.minutes) + (heart.isEmpty() ? "" : "\n" + heart)
+                + "\nDevice: " + p.gear.name();
+    }
+
+    /** Where a day of steps goes unless a start is picked. */
+    static long yesterdayMorning() {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_MONTH, -1);
+        c.set(Calendar.HOUR_OF_DAY, 8);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        return c.getTimeInMillis() / 1000;
     }
 
     void askToWrite(final Preset p) {
         if (!ready()) return;
-        Plan plan = Plan.of(p);
         AlertDialog.Builder ask = new AlertDialog.Builder(this);
         final EditText name = nameBox(ask, p);
+        final long morning = yesterdayMorning();
         ask.setTitle("Write this test")
-                .setMessage(Ui.totals(plan, plan.minutes) + "\n" + Ui.heart(plan, plan.minutes)
-                        + "\n\nIt goes in as finished, all at once.")
-                .setPositiveButton("End it now", new DialogInterface.OnClickListener() {
+                .setMessage(contents(p) + "\n\n" + (p.isDay()
+                        ? "Yesterday means " + Ui.when(this, morning) + " to "
+                        + Ui.time(this, morning + p.totalSeconds()) + "."
+                        : "It goes in as finished, all at once."))
+                .setPositiveButton(p.isDay() ? "Yesterday" : "End it now",
+                        new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
-                        write(named(p, name),
-                                System.currentTimeMillis() / 1000 - p.totalSeconds());
+                        write(named(p, name), p.isDay() ? morning
+                                : System.currentTimeMillis() / 1000 - p.totalSeconds());
                     }
                 })
                 .setNeutralButton("Choose start", new DialogInterface.OnClickListener() {
@@ -133,7 +162,8 @@ abstract class BaseActivity extends Activity {
         AlertDialog.Builder ask = new AlertDialog.Builder(this);
         final EditText name = nameBox(ask, p);
         ask.setTitle("Run this test live")
-                .setMessage("Each minute is written as it passes, for " + p.totalMinutes() + " minutes.")
+                .setMessage("Each minute is written as it passes, for " + p.totalMinutes()
+                        + " minutes.\nDevice: " + p.gear.name())
                 .setPositiveButton("Start", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
                         then.go(named(p, name));

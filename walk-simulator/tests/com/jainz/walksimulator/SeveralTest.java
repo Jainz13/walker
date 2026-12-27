@@ -52,9 +52,6 @@ public class SeveralTest {
         int sessions = 0;
         for (android.health.connect.datatypes.Record r : FakeHealthConnect.stored.values()) {
             assertEquals(Metadata.RECORDING_METHOD_MANUAL_ENTRY, r.getMetadata().getRecordingMethod());
-            assertEquals(Device.DEVICE_TYPE_UNKNOWN, r.getMetadata().getDevice().getType());
-            assertNull(r.getMetadata().getDevice().getManufacturer());
-            assertNull(r.getMetadata().getDevice().getModel());
             if (r instanceof ExerciseSessionRecord) sessions++;
         }
         assertEquals(runs.size(), sessions);
@@ -67,6 +64,7 @@ public class SeveralTest {
                 IntervalRecord r = (IntervalRecord) x;
                 long a = r.getStartTime().getEpochSecond(), b = r.getEndTime().getEpochSecond();
                 if (a < d.start || b > d.end()) continue;
+                RecordsTest.namesDevice(d.gear, x);
                 end = Math.max(end, b);
                 if (x instanceof ExerciseSessionRecord) session = (ExerciseSessionRecord) x;
                 if (x instanceof StepsRecord) steps += ((StepsRecord) x).getCount();
@@ -80,7 +78,7 @@ public class SeveralTest {
                 }
             }
             assertNotNull(d.name, session);
-            assertEquals("Test: " + d.name, session.getTitle().toString());
+            assertEquals(d.name, session.getTitle().toString());
             assertTrue(session.getNotes().toString().startsWith("Test data"));
             assertEquals(d.run ? ExerciseSessionType.EXERCISE_SESSION_TYPE_RUNNING
                     : ExerciseSessionType.EXERCISE_SESSION_TYPE_WALKING, session.getExerciseType());
@@ -107,6 +105,7 @@ public class SeveralTest {
         assertNull(SetJob.current);
         assertTrue(text(a), text(a).contains("8 runs written. Read back, they hold exactly the numbers you typed."));
         assertTrue(text(a).contains("SIMULATED"));
+        for (TypedRun d : store.typed()) assertEquals(Gear.FIRST, d.gear);
         holdsExactly(store.typed());
         for (Written w : store.written()) assertEquals(Written.DONE, w.status);
         ScreensTest.shot(a, "several-written");
@@ -218,7 +217,8 @@ public class SeveralTest {
         ((EditText) ScreensTest.byDescription(e.getWindow().getDecorView(), "Minutes")).setText("17");
         ((EditText) ScreensTest.byDescription(e.getWindow().getDecorView(), "Seconds")).setText("43");
         ((EditText) ScreensTest.byDescription(e.getWindow().getDecorView(), "Steps")).setText("2899");
-        assertTrue(text(e), text(e).contains("Saved as \"Test: Track 3 km\""));
+        assertTrue(text(e), text(e).contains("Saved as \"Track 3 km\""));
+        assertTrue(text(e), text(e).contains("Device\nGarmin Forerunner 265\nChange"));
         ScreensTest.shot(e, "several-edit");
         ((EditText) ScreensTest.byDescription(e.getWindow().getDecorView(), "Highest heart rate")).setText("100");
         ScreensTest.tap(e, "Save");
@@ -237,6 +237,31 @@ public class SeveralTest {
         }
         ScreensTest.tap(a, "Write all 6");
         holdsExactly(l);
+    }
+
+    @Test public void eachRunOfASetCanHaveItsOwnDevice() throws Exception {
+        List<TypedRun> l = TypedRun.readySet(now);
+        l.get(0).gear = new Gear(Gear.WATCH, "Garmin", "Venu 4");
+        l.get(1).gear = new Gear(Gear.PHONE, "Samsung", "SM-S928B");
+        l.get(2).gear = new Gear(Gear.STRAP, "Garmin", "HRM 600");
+        store.putTyped(l);
+        SeveralActivity a = open(SeveralActivity.class, null);
+        assertTrue(text(a), text(a).contains("Garmin Venu 4"));
+        ScreensTest.shot(a, "several-devices");
+        ScreensTest.tap(a, "Write all 8");
+        assertTrue(text(a), text(a).contains("they hold exactly the numbers you typed."));
+        int phone = 0;
+        for (android.health.connect.datatypes.Record r : FakeHealthConnect.stored.values()) {
+            if (r.getMetadata().getDevice().getType() != Device.DEVICE_TYPE_PHONE) continue;
+            phone++;
+            assertTrue(r instanceof StepsRecord);
+        }
+        assertEquals(36, phone);
+        for (Written w : store.written()) {
+            DetailActivity d = open(DetailActivity.class, w.id);
+            ScreensTest.tap(d, "Check what's stored");
+            assertTrue(text(d), text(d).contains("holds exactly these numbers"));
+        }
     }
 
     @Test public void anyTypedNumbersComeOutExactly() {

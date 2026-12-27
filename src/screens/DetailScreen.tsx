@@ -93,7 +93,7 @@ export function DetailScreen({
       </div>
       <div className="mt-1 whitespace-pre-line text-[15px] leading-snug text-[var(--color-field-soft)]">
         {`${formatWhen(written.start)} to ${formatTime(writtenEnd(written))}\n${writtenLabel(written)}${
-          written.sessionWritten ? `\nWorkout title: ${written.title}` : ''
+          written.sessionWritten ? `\nWorkout name: ${written.title}` : ''
         }`}
       </div>
       <PlanChart plan={plan} minutes={n} height={150} onField className="mt-3.5" />

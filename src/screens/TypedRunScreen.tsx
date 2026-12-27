@@ -13,7 +13,7 @@ import {
   toDateInputValue,
   toTimeInputValue,
 } from '../core/format';
-import { formatTitle, TITLE_LONGEST } from '../core/titles';
+import { savedName, TITLE_LONGEST } from '../core/titles';
 import {
   freshTypedRun,
   TYPED_DAYS_BACK,
@@ -70,7 +70,7 @@ export function TypedRunScreen({
         {isNew ? 'New run' : 'Edit run'}
       </FieldTitle>
       <p className="mt-1 text-[15px] text-[var(--color-field-soft)]">
-        Saved as &ldquo;{formatTitle(d.name)}&rdquo;
+        Saved as &ldquo;{savedName(d.name)}&rdquo;
       </p>
     </>
   );

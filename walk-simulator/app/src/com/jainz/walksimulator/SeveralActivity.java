@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import com.jainz.walksimulator.core.Gear;
 import com.jainz.walksimulator.core.TypedRun;
 import com.jainz.walksimulator.core.Written;
 import java.util.ArrayList;
@@ -111,7 +112,9 @@ public class SeveralActivity extends BaseActivity implements SetJob.Watcher {
 
     private void load() {
         SetJob.result = null;
-        store.putTyped(TypedRun.readySet(now()));
+        List<TypedRun> l = TypedRun.readySet(now());
+        for (TypedRun d : l) d.gear = store.gear();
+        store.putTyped(l);
         render();
     }
 
@@ -127,8 +130,8 @@ public class SeveralActivity extends BaseActivity implements SetJob.Watcher {
         int steps = 0;
         double metres = 0;
         for (TypedRun d : runs) {
-            steps += d.steps;
-            metres += d.metres;
+            if (d.gear.steps()) steps += d.steps;
+            if (d.gear.distance()) metres += d.metres;
         }
         LinearLayout r = Ui.row(f);
         Ui.above(r, 12);
@@ -178,7 +181,8 @@ public class SeveralActivity extends BaseActivity implements SetJob.Watcher {
     private void entry(final TypedRun d, final List<TypedRun> runs) {
         LinearLayout p = Ui.panel(frame.page);
         LinearLayout top = Ui.row(p);
-        Ui.words(top, d.name, (d.run ? "Run, " : "Walk, ") + Ui.when(this, d.start));
+        Ui.words(top, d.name, (d.run ? "Run, " : "Walk, ") + Ui.when(this, d.start)
+                + (d.gear.equals(Gear.NONE) ? "" : "\n" + d.gear.name()));
         TextView copy = Ui.button(top, "Duplicate", false, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 SetJob.result = null;
@@ -190,10 +194,12 @@ public class SeveralActivity extends BaseActivity implements SetJob.Watcher {
         ((LinearLayout.LayoutParams) copy.getLayoutParams()).setMarginStart(Ui.dp(this, 8));
         LinearLayout r = Ui.row(p);
         Ui.above(r, 10);
-        Ui.stat(r, String.format(Locale.getDefault(), "%.2f", d.metres / 1000.0), "km", "Distance", 22, false);
+        if (d.gear.distance()) {
+            Ui.stat(r, String.format(Locale.getDefault(), "%.2f", d.metres / 1000.0), "km", "Distance", 22, false);
+        }
         Ui.stat(r, Ui.clock(d.seconds), "", "Time", 22, false);
-        Ui.stat(r, Ui.count(d.steps), "", "Steps", 22, false);
-        Ui.stat(r, d.averageHr + "/" + d.maxHr, "", "Avg/max", 22, false);
+        if (d.gear.steps()) Ui.stat(r, Ui.count(d.steps), "", "Steps", 22, false);
+        if (d.gear.heart()) Ui.stat(r, d.averageHr + "/" + d.maxHr, "", "Avg/max", 22, false);
         String problem = d.problemIn(runs, now());
         if (problem != null) Ui.above(Ui.line(p, problem, R.color.heart), 8);
         p.setClickable(true);

@@ -6,6 +6,26 @@ rate, workout) to Health Connect, where Google Fit can read them. It needs Andro
 Every record is marked as a manual entry from Walk Simulator. It is a test tool: don't use it for
 rewards, step challenges or insurance.
 
+## New in 1.5
+
+- **Names exactly as typed.** "Morning 5 km" is saved as "Morning 5 km". The note inside the workout
+  still says it is test data.
+- **Device picker:** every entry names the phone, watch, band, ring or chest strap you choose, Garmin
+  first. Change it on the Tests tab, for each run of a set, or type a device that isn't listed.
+  - A phone writes steps only, and a chest strap heart rate and the workout, as the real ones do.
+  - In published samples, Garmin Connect's own entries say only "watch", without brand or model. An
+    app that wants to show "Garmin" for real customers then has to go by the source app,
+    `com.garmin.android.apps.connectmobile`. **Watch, no brand or model** writes entries like that.
+    The Arrived tab shows what your own watch sends.
+  - The source app of a simulated entry is always Walk Simulator. Health Connect fills that in.
+- **Edit** on every written test changes its name, device, date, time, duration, steps, distance and
+  heart rate. The entries keep their ids, so other apps see the same walk changed and not a second
+  one. What you don't change stays as it was, the pattern of the steps and heart rate too.
+- **Old names:** the Written tab offers to take "Test: " off the workouts older versions wrote.
+- **Day:** twelve hours with a few short walks in them, about 10,000 steps and no workout, to see how
+  an all-day step count looks.
+- The Arrived tab knows the phone's own step count by the name Android gives it since June 2026.
+
 ## New in 1.4
 
 **Several runs at once** (on the Tests tab): list runs and walks, then write them all in one tap.
@@ -20,8 +40,8 @@ rewards, step challenges or insurance.
   phone closes the app part way, the set stays listed so you can remove it.
 - Writing the list again replaces the tests on the same times after asking.
 - **Remove set** takes out the whole set. Your list stays, so you can change it and write again.
-- Entries are written as every other test: manual entry, no device, a "Test: " title and a note that
-  it is test data. Nothing is taken from the demo log.
+- Entries are written as every other test: manual entry, and a note that it is test data. Nothing is
+  taken from the demo log.
 
 ## New in 1.3
 
@@ -36,11 +56,9 @@ rewards, step challenges or insurance.
 
 ## New in 1.2
 
-- **Name each test:** a name box appears when you write a test or run it live, with the full title
-  shown before you save. The workout is saved as "Test: " and your name, so "Morning 5 km" becomes
-  "Test: Morning 5 km". The "Test: " part is fixed. An empty name is saved as "Test: unnamed".
-- The name goes on the workout. Steps, heart rate and distance entries have no title of their own.
-- Tests written by 1.0 and 1.1 keep their "Simulated: " titles.
+- **Name each test:** a name box appears when you write a test or run it live. Up to 1.4 the workout
+  got "Test: " in front of the name.
+- The name goes on the workout. Steps, heart rate and distance entries have no name of their own.
 
 ## Seen on a Galaxy S24 Ultra (Dec 23, 2026)
 
@@ -83,9 +101,9 @@ An entry that only partly overlaps the chosen time counts in full. The check cov
 
 - **Write** puts a finished test in at once, ending now or starting at a time you choose.
 - **Run live** writes each minute as it passes, with a Stop button in the notification.
-- **Edit** (tap one of your tests first) sets the stages (walk or run, minutes, steps per minute, heart rate) and body values.
-- The **Written** tab lists each test. Open one to see its numbers by stage and minute, check them
-  against what Health Connect holds, save a CSV, write it again or remove it.
+- **Edit** on one of your saved tests (tap it first) sets the stages (walk or run, minutes, steps per minute, heart rate) and body values.
+- The **Written** tab lists each test. Open one to see its numbers by stage and minute, edit it,
+  check it against what Health Connect holds, save a CSV, write it again or remove it.
 - **Remove all test data** removes only what this app wrote. Google Fit keeps its own copy of what
   it already read, so look there too.
 
@@ -105,11 +123,14 @@ An entry that only partly overlaps the chosen time counts in full. The check cov
 
 ## Build and test
 
-`FRAMEWORK=<jar> ./build.sh` makes `dist/WalkSimulator.apk`. The jar is Maven Central's
+GitHub builds and tests each push to `walk-simulator`: see **Actions > Build the APK**, where a
+finished run has the APK and pictures of every screen.
+
+By hand, `FRAMEWORK=<jar> ./build.sh` makes `dist/WalkSimulator.apk`. The jar is Maven Central's
 `org.robolectric:android-all:14-robolectric-10818077`. Tools on Ubuntu: a JDK, `aapt`,
 `dalvik-exchange`, `zipalign`, `apksigner`. Keep `signing/test.keystore`: updates install over the
 old app only when signed with the same key.
 
 `run-tests.sh` runs the tests with Robolectric 4.16 (`LIBS` = its jars, `SDK_DIR` = the folder with
-the framework jar under its original name). `tests/stubs` holds small stand-ins for androidx.test
+the framework jar under its original name). `tests/pom.xml` lists the jars. `tests/stubs` holds small stand-ins for androidx.test
 classes, only for the tests.

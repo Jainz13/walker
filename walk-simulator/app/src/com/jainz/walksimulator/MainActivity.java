@@ -1,6 +1,8 @@
 package com.jainz.walksimulator;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.health.connect.HealthConnectManager;
@@ -13,10 +15,12 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import com.jainz.walksimulator.core.Gear;
 import com.jainz.walksimulator.core.Plan;
 import com.jainz.walksimulator.core.Preset;
 import com.jainz.walksimulator.core.Written;
 import com.jainz.walksimulator.demo.DemoLogActivity;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +32,7 @@ import org.json.JSONObject;
 public class MainActivity extends BaseActivity {
     private static final int ASK_HEALTH = 1;
     private static final int ASK_NOTIFY = 2;
+    private static final int PICK_GEAR = 3;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
@@ -43,8 +48,10 @@ public class MainActivity extends BaseActivity {
     private String opened;
     private boolean asked;
     private String liveAfterAsking;
-    private static final String[] TESTS = {Preset.QUICK, Preset.WALK, Preset.RUN, Preset.HOLD};
-    private static final String[] TEST_NAMES = {"Quick", "Walk", "Run", "Hold"};
+    /** True while the names of older tests are being changed. */
+    private boolean renaming;
+    private static final String[] TESTS = {Preset.QUICK, Preset.WALK, Preset.RUN, Preset.HOLD, Preset.DAY};
+    private static final String[] TEST_NAMES = {"Quick", "Walk", "Run", "Hold", "Day"};
     private static final int[] LENGTHS = {5, 10, 20, 30};
     private static final int[] TARGETS = {100, 110, 120, 130, 140, 150, 160};
     // The watch app starts on the same choices.
@@ -129,6 +136,7 @@ public class MainActivity extends BaseActivity {
     // ---- Tests ----
 
     private void tests(Written live) {
+        Gear gear = store.gear();
         LinearLayout head = Ui.fieldTitle(frame, "Walk Simulator", 19);
         final TextView[] more = new TextView[1];
         more[0] = Ui.fieldButton(head, "More", false, new View.OnClickListener() {
@@ -137,7 +145,7 @@ public class MainActivity extends BaseActivity {
             }
         });
         if (live != null) live(live);
-        else composer();
+        else composer(gear);
 
         LinearLayout set = Ui.panel(frame.page);
         Ui.above(set, 16);
@@ -156,7 +164,7 @@ public class MainActivity extends BaseActivity {
             }
         });
         List<Preset> presets = store.presets();
-        for (int i = 0; i < presets.size(); i++) preset(presets.get(i), i == 0);
+        for (int i = 0; i < presets.size(); i++) preset(presets.get(i).from(gear), i == 0);
 
         Ui.heading(frame.page, "Demo log");
         LinearLayout p = Ui.panel(frame.page);
@@ -196,10 +204,10 @@ public class MainActivity extends BaseActivity {
         }
     }
 
-    /** The Garmin test app's tests, with its choices and its simulated numbers. */
-    private void composer() {
+    /** The Garmin test app's tests, with its choices and its simulated numbers, and a whole day. */
+    private void composer(final Gear gear) {
         LinearLayout f = frame.field;
-        final Preset chosen = Preset.watch(TESTS[test], LENGTHS[length], TARGETS[target]);
+        final Preset chosen = Preset.watch(TESTS[test], LENGTHS[length], TARGETS[target]).from(gear);
         Plan plan = Plan.of(chosen);
         Ui.segments(f, TEST_NAMES, test, true, new Ui.Picked() {
             @Override public void picked(int i) {
@@ -221,7 +229,7 @@ public class MainActivity extends BaseActivity {
                 }
             });
         }
-        if (test != 0) {
+        if (test != 0 && !chosen.isDay()) {
             String[] names = new String[LENGTHS.length];
             for (int i = 0; i < names.length; i++) names[i] = String.valueOf(LENGTHS[i]);
             Ui.above(Ui.text(f, "Minutes", 14, R.color.field_soft, false), 16);
@@ -232,6 +240,11 @@ public class MainActivity extends BaseActivity {
                 }
             });
         }
+        Ui.choice(f, "Device", gear.name(), true, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivityForResult(GearActivity.pick(MainActivity.this, gear), PICK_GEAR);
+            }
+        });
         if (connect(f)) return;
         LinearLayout r = Ui.row(f);
         Ui.above(r, 20);
@@ -240,12 +253,20 @@ public class MainActivity extends BaseActivity {
                 askToWrite(chosen);
             }
         });
-        Ui.fieldButton(r, "Run live", false, new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                nameThenStart(chosen);
-            }
-        });
+        if (!chosen.isDay()) {
+            Ui.fieldButton(r, "Run live", false, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    nameThenStart(chosen);
+                }
+            });
+        }
         Ui.spread(r);
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code != PICK_GEAR || result != RESULT_OK) return;
+        store.putGear(GearActivity.picked(data, store.gear()));
+        render();
     }
 
     /** Takes the place of the buttons until writing is allowed. */
@@ -412,8 +433,8 @@ public class MainActivity extends BaseActivity {
             if (w.status.equals(Written.REMOVED) || w.status.equals(Written.FAILED)) continue;
             Plan plan = Plan.of(w.preset);
             count++;
-            steps += plan.totalSteps(w.minutesWritten);
-            if (w.preset.writeDistance) metres += plan.totalMetres(w.minutesWritten);
+            if (w.preset.savesSteps()) steps += plan.totalSteps(w.minutesWritten);
+            if (w.preset.savesDistance()) metres += plan.totalMetres(w.minutesWritten);
         }
         Ui.line(frame.field, "Simulated data this app has in Health Connect now", R.color.field_soft);
         LinearLayout r = Ui.row(frame.field);
@@ -422,6 +443,7 @@ public class MainActivity extends BaseActivity {
         Ui.stat(r, Ui.count(steps), "", "Steps", 30, true);
         Ui.stat(r, String.format(Locale.getDefault(), "%.2f", metres / 1000), "km", "Distance", 30, true);
 
+        oldNames(list);
         if (list.isEmpty()) {
             Ui.above(Ui.body(frame.page, "Nothing written yet. Write a test and it shows here with its "
                     + "exact numbers."), 24);
@@ -441,13 +463,16 @@ public class MainActivity extends BaseActivity {
                 }
             });
             Ui.words(i, w.preset.name, Ui.time(this, w.start) + " to " + Ui.time(this, w.end()) + "\n"
-                    + label(w));
+                    + (w.preset.gear.equals(Gear.NONE) ? "" : w.preset.gear.name() + "\n") + label(w));
             LinearLayout n = Ui.column(this);
             n.setGravity(Gravity.END);
             i.addView(n);
             boolean gone = w.status.equals(Written.REMOVED);
-            Ui.figure(n, Ui.count(plan.totalSteps(w.minutesWritten)), 24, gone ? R.color.soft : R.color.ink);
-            Ui.text(n, "steps", 13, R.color.soft, false);
+            boolean walked = w.preset.savesSteps();
+            Ui.figure(n, walked ? Ui.count(plan.totalSteps(w.minutesWritten))
+                    : String.valueOf(Math.round(plan.averageHr(0, w.minutesWritten))), 24,
+                    gone ? R.color.soft : R.color.ink);
+            Ui.text(n, walked ? "steps" : "bpm", 13, R.color.soft, false);
         }
         // Always offered: it also cleans up data from before a reinstall.
         Ui.above(Ui.button(frame.page, "Remove all test data", false, new View.OnClickListener() {
@@ -455,6 +480,72 @@ public class MainActivity extends BaseActivity {
                 removeEverything();
             }
         }), 24);
+    }
+
+    /** Offers to take "Test: " off the workouts that versions before 1.5 wrote. */
+    private void oldNames(List<Written> list) {
+        final List<Written> old = new ArrayList<Written>();
+        for (Written w : list) {
+            if (w.hasOldTitle() && !w.status.equals(Written.REMOVED) && !w.id.equals(LiveService.running)) {
+                old.add(w);
+            }
+        }
+        if (old.isEmpty()) return;
+        LinearLayout p = Ui.panel(frame.page);
+        Ui.above(p, 16);
+        LinearLayout r = Ui.row(p);
+        Ui.words(r, old.size() == 1 ? "1 workout has an old name" : old.size() + " workouts have old names",
+                "\"" + old.get(0).title + "\"");
+        TextView b = Ui.button(r, renaming ? "Changing" : "Change", true, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!renaming) askToRename(old);
+            }
+        });
+        b.setContentDescription("Change old names");
+        ((LinearLayout.LayoutParams) b.getLayoutParams()).setMarginStart(Ui.dp(this, 12));
+    }
+
+    private void askToRename(final List<Written> old) {
+        if (!ready()) return;
+        final Gear gear = store.gear();
+        // A device that measures less would take data out of tests that only need a new name.
+        final boolean named = gear.workout() && gear.distance() && !gear.equals(Gear.NONE);
+        Written w = old.get(0);
+        new AlertDialog.Builder(this).setTitle("Change old names?")
+                .setMessage("\"" + w.title + "\" becomes \"" + w.preset.name + "\" in Health Connect"
+                        + (old.size() == 1 ? "." : ", and so on for all " + old.size() + ".")
+                        + (named ? " Those without a device get " + gear.name() + "." : "")
+                        + " Times and numbers stay.")
+                .setPositiveButton("Change", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        renaming = true;
+                        rename(old, 0, named ? gear : Gear.NONE);
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void rename(final List<Written> old, final int i, final Gear gear) {
+        if (i == old.size()) {
+            renaming = false;
+            tell(old.size() == 1 ? "1 name changed" : old.size() + " names changed");
+            render();
+            return;
+        }
+        Written w = old.get(i);
+        Writer.change(this, health, w, w.preset.gear.equals(Gear.NONE) ? w.preset.from(gear) : w.preset,
+                w.start, new Health.Done() {
+                    @Override public void ok() {
+                        rename(old, i + 1, gear);
+                    }
+
+                    @Override public void failed(String why) {
+                        renaming = false;
+                        alert("Stopped after " + i + " of " + old.size(), why
+                                + "\n\nTap Change again to go on.");
+                        render();
+                    }
+                });
     }
 
     static String label(Written w) {

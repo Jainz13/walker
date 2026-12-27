@@ -65,7 +65,7 @@ final class SetJob {
             w.id = "wsim-" + System.currentTimeMillis() + "-" + i;
             w.set = id;
             w.minutesWritten = w.preset.totalMinutes();
-            w.sessionWritten = true;
+            w.sessionWritten = w.preset.savesWorkout();
             w.status = Written.FAILED;
             j.set.add(w);
         }
@@ -149,7 +149,7 @@ final class SetJob {
         try {
             Plan plan = Plan.of(w.preset);
             records = Health.minuteRecords(w, plan, 0, plan.minutes);
-            records.add(Health.sessionRecord(w));
+            if (w.preset.savesWorkout()) records.add(Health.sessionRecord(w));
         } catch (IllegalArgumentException e) {
             next.failed("Health Connect doesn't accept \"" + w.preset.name + "\": " + e.getMessage());
             return;
@@ -203,6 +203,7 @@ final class SetJob {
         });
     }
 
+    /** What a device can't measure must not be there at all. */
     static boolean matches(TypedRun d, long steps, double metres, List<Integer> bpm) {
         long sum = 0;
         int top = 0;
@@ -210,8 +211,10 @@ final class SetJob {
             sum += b;
             top = Math.max(top, b);
         }
-        return steps == d.steps && Math.abs(metres - d.metres) < 0.01 && !bpm.isEmpty()
-                && sum == (long) d.averageHr * bpm.size() && top == d.maxHr;
+        return steps == (d.gear.steps() ? d.steps : 0)
+                && Math.abs(metres - (d.gear.distance() ? d.metres : 0)) < 0.01
+                && (d.gear.heart() ? !bpm.isEmpty() && sum == (long) d.averageHr * bpm.size()
+                && top == d.maxHr : bpm.isEmpty());
     }
 
     // ---- Removing ----

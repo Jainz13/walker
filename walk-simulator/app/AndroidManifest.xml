@@ -44,6 +44,7 @@
         <activity android:name=".ArrivedActivity" />
         <activity android:name=".SeveralActivity" />
         <activity android:name=".TypedRunActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".GearActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".demo.DemoLogActivity" />
         <activity android:name=".demo.DemoRunActivity" />
         <activity android:name=".demo.DemoEditActivity" android:windowSoftInputMode="adjustResize" />

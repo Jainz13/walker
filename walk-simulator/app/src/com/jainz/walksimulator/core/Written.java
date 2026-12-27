@@ -21,6 +21,15 @@ public final class Written {
     public String title = "";
     /** The set it was written with, or empty for a test of its own. */
     public String set = "";
+    /** Goes up with each change, so Health Connect takes the newer entries over the older. */
+    public int version;
+    /** The most minutes any version of it had, so removing it never leaves some behind. */
+    public int longest;
+
+    /** Versions before 1.5 saved workouts as "Test: " or "Simulated: " and the name. */
+    public boolean hasOldTitle() {
+        return sessionWritten && !title.equals(Titles.of(preset.name));
+    }
 
     public long end() {
         return start + Math.min(minutesWritten * 60L, preset.totalSeconds());
@@ -30,7 +39,8 @@ public final class Written {
         try {
             return new JSONObject().put("id", id).put("preset", preset.toJson()).put("start", start)
                     .put("minutesWritten", minutesWritten).put("sessionWritten", sessionWritten)
-                    .put("status", status).put("title", title).put("set", set);
+                    .put("status", status).put("title", title).put("set", set)
+                    .put("version", version).put("longest", longest);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -47,6 +57,8 @@ public final class Written {
         // Versions 1.0 and 1.1 saved this title and didn't note it.
         w.set = o.optString("set");
         w.title = o.optString("title", "Simulated: " + w.preset.name);
+        w.version = o.optInt("version");
+        w.longest = o.optInt("longest");
         return w;
     }
 }

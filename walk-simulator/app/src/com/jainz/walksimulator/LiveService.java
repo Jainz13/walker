@@ -151,7 +151,7 @@ public class LiveService extends Service {
 
     private void finish(final String status) {
         handler.removeCallbacks(tick);
-        if (!test.preset.writeSession || test.minutesWritten == 0) {
+        if (!test.preset.savesWorkout() || test.minutesWritten == 0) {
             end(status);
             return;
         }
@@ -197,8 +197,9 @@ public class LiveService extends Service {
 
     private void update() {
         getSystemService(NotificationManager.class).notify(NOTE, note(
-                "Minute " + test.minutesWritten + " of " + plan.minutes + " written, "
-                        + Ui.count(plan.totalSteps(test.minutesWritten)) + " steps"));
+                "Minute " + test.minutesWritten + " of " + plan.minutes + " written"
+                        + (test.preset.savesSteps() ? ", " + Ui.count(plan.totalSteps(test.minutesWritten))
+                        + " steps" : "")));
     }
 
     private Notification note(String text) {

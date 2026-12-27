@@ -196,15 +196,18 @@ public final class Ui {
         cell.setContentDescription(label + " " + value + " " + unit);
     }
 
-    /** Steps, distance and average heart rate of a plan, up to a minute. */
+    /** Steps, distance and average heart rate of a plan, up to a minute, as far as they are saved. */
     static void stats(LinearLayout parent, Plan p, int minutes, boolean onField, float sp) {
         LinearLayout r = row(parent);
         above(r, 14);
         // Four numbers share the width that three have otherwise.
         if (p.preset.isHold()) sp *= 0.78f;
-        stat(r, count(p.totalSteps(minutes)), "", "Steps", sp, onField);
-        stat(r, String.format(Locale.getDefault(), "%.2f", p.totalMetres(minutes) / 1000), "km",
-                "Distance", sp, onField);
+        if (p.preset.savesSteps()) stat(r, count(p.totalSteps(minutes)), "", "Steps", sp, onField);
+        if (p.preset.savesDistance()) {
+            stat(r, String.format(Locale.getDefault(), "%.2f", p.totalMetres(minutes) / 1000), "km",
+                    "Distance", sp, onField);
+        }
+        if (!p.preset.savesHeart()) return;
         stat(r, String.format(Locale.getDefault(), "%.1f", p.averageHr(0, minutes)), "bpm",
                 "Average", sp, onField);
         if (p.preset.isHold()) {
@@ -212,6 +215,20 @@ public final class Ui {
         }
     }
 
+    /** A label over the value it has now, with a button that changes it. */
+    static void choice(LinearLayout parent, String label, String value, boolean onField,
+            View.OnClickListener l) {
+        Context c = parent.getContext();
+        LinearLayout r = row(parent);
+        above(r, 16);
+        LinearLayout w = column(c);
+        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+        text(w, label, 13, onField ? R.color.field_soft : R.color.soft, false);
+        text(w, value, 16, onField ? R.color.on_field : R.color.ink, true);
+        TextView b = onField ? fieldButton(r, "Change", false, l) : button(r, "Change", false, l);
+        b.setContentDescription("Change " + label.toLowerCase(Locale.ROOT));
+        ((LinearLayout.LayoutParams) b.getLayoutParams()).setMarginStart(dp(c, 12));
+    }
 
     public static void above(View v, int dp) {
         ViewGroup.LayoutParams lp = v.getLayoutParams();
@@ -400,11 +417,14 @@ public final class Ui {
     }
 
     static String totals(Plan p, int minutes) {
-        return minutes + " min, " + count(p.totalSteps(minutes)) + " steps, "
-                + km(p.totalMetres(minutes));
+        return minutes + " min"
+                + (p.preset.savesSteps() ? ", " + count(p.totalSteps(minutes)) + " steps" : "")
+                + (p.preset.savesDistance() ? ", " + km(p.totalMetres(minutes)) : "");
     }
 
+    /** Empty when the test saves no heart rate. */
     static String heart(Plan p, int minutes) {
+        if (!p.preset.savesHeart()) return "";
         return String.format(Locale.getDefault(), "Heart rate %d to %d, average %.1f bpm",
                 p.minHr(minutes), p.maxHr(minutes), p.averageHr(0, minutes))
                 + (p.preset.isHold() ? ", on target " + p.percentOnTarget(minutes) + "%" : "");

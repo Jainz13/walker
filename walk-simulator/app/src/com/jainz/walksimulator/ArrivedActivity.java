@@ -20,6 +20,11 @@ import java.util.Set;
 /** Shows what is in Health Connect for a chosen time, and where each entry came from. Read only. */
 public class ArrivedActivity extends BaseActivity {
     static final String GARMIN = "com.garmin.android.apps.connectmobile";
+    /**
+     * Android's own step count carries a name like this since June 2026, with a code after it that
+     * differs for each phone and app. Before that it was just "android".
+     */
+    static final String PHONE_STEPS = "com.android.healthconnect.phone.";
     private static final int ASK = 1;
     private static final int LIST = 60;
     private static final String[] KINDS = {"Steps", "Heart rate", "Distance", "Workouts"};
@@ -295,7 +300,7 @@ public class ArrivedActivity extends BaseActivity {
     }
 
     private String appName(String pkg) {
-        if (pkg.equals("android")) return "This phone (Android)";
+        if (pkg.equals("android") || pkg.startsWith(PHONE_STEPS)) return "Phone step counter (Android)";
         if (pkg.isEmpty()) return "App not given";
         try {
             PackageManager pm = getPackageManager();

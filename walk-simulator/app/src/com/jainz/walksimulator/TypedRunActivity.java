@@ -1,7 +1,11 @@
 package com.jainz.walksimulator;
 
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -15,35 +19,81 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.TimePicker;
+import com.jainz.walksimulator.core.Gear;
+import com.jainz.walksimulator.core.Preset;
 import com.jainz.walksimulator.core.Titles;
 import com.jainz.walksimulator.core.TypedRun;
+import com.jainz.walksimulator.core.Written;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Locale;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Types one run or walk of the list. */
+/** Types one run or walk: one of the list, or over the numbers of a test that is already written. */
 public class TypedRunActivity extends BaseActivity {
+    private static final int PICK_GEAR = 1;
+    private static final String WRITTEN = "written";
+
     private Ui.Frame frame;
+    /** The written test being changed, or null for a run of the list. */
+    private Written written;
+    /** Its numbers before anything was typed. */
+    private TypedRun was;
+    private boolean changing;
     private TypedRun d;
     private boolean isNew;
     private TextView title;
     private TextView status;
 
+    /** Opens a written test for changing. */
+    static Intent edit(Context c, Written w) {
+        return new Intent(c, TypedRunActivity.class).putExtra(WRITTEN, w.id);
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         frame = Ui.frame(this);
         String id = getIntent().getStringExtra("id");
+        String w = getIntent().getStringExtra(WRITTEN);
+        if (w != null) {
+            written = store.written(w);
+            if (written == null) {
+                finish();
+                return;
+            }
+        }
         if (b != null) {
             try {
-                d = TypedRun.fromJson(new JSONObject(b.getString("entry")));
+                d = TypedRun.fromJson(new JSONObject(b.getString("entry", "{}")));
             } catch (JSONException e) {
                 d = null;
             }
         }
         if (d == null && id != null) for (TypedRun x : store.typed()) if (x.id.equals(id)) d = x;
-        isNew = id == null || d == null;
-        if (d == null) d = TypedRun.fresh("t" + System.currentTimeMillis(), now());
+        if (written != null) {
+            was = TypedRun.of(written);
+            if (d == null) d = was.copy();
+        }
+        isNew = written == null && (id == null || d == null);
+        if (d == null) {
+            d = TypedRun.fresh("t" + System.currentTimeMillis(), now());
+            d.gear = store.gear();
+        }
+        render();
+    }
+
+    /** What is wrong, or null. */
+    private String problem() {
+        if (written == null) return d.problemIn(store.typed(), now());
+        // Numbers that were accepted once can stay, also where typing them anew would be refused.
+        if (!d.sameNumbers(was)) return d.problemIn(Collections.<TypedRun>emptyList(), now());
+        return Titles.of(d.name).isEmpty() ? "Give it a name." : d.problemWithTime(now());
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code != PICK_GEAR || result != RESULT_OK) return;
+        d.gear = GearActivity.picked(data, d.gear);
         render();
     }
 
@@ -53,13 +103,13 @@ public class TypedRunActivity extends BaseActivity {
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
-        b.putString("entry", d.toJson().toString());
+        if (d != null) b.putString("entry", d.toJson().toString());
     }
 
     @Override void render() {
         frame.clear();
         LinearLayout page = frame.page;
-        Ui.fieldTitle(frame, isNew ? "New run" : "Edit run", 24);
+        Ui.fieldTitle(frame, written != null ? "Edit what's written" : isNew ? "New run" : "Edit run", 24);
         title = Ui.line(frame.field, "", R.color.field_soft);
 
         LinearLayout p = Ui.panel(page);
@@ -73,12 +123,15 @@ public class TypedRunActivity extends BaseActivity {
                 });
         name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Titles.LONGEST)});
         p.addView(name, new LinearLayout.LayoutParams(-1, -2));
-        Ui.segments(p, new String[] {"Run", "Walk"}, d.run ? 0 : 1, false, new Ui.Picked() {
-            @Override public void picked(int i) {
-                d.run = i == 0;
-                render();
-            }
-        });
+        // The watch's heart rate test and a day of steps are neither.
+        if (written == null || !written.preset.isHold() && !written.preset.isDay()) {
+            Ui.segments(p, new String[] {"Run", "Walk"}, d.run ? 0 : 1, false, new Ui.Picked() {
+                @Override public void picked(int i) {
+                    d.run = i == 0;
+                    render();
+                }
+            });
+        }
         LinearLayout when = Ui.row(p);
         Ui.above(when, 8);
         Ui.button(when, Ui.day(d.start), false, new View.OnClickListener() {
@@ -92,6 +145,12 @@ public class TypedRunActivity extends BaseActivity {
             }
         });
         Ui.spread(when);
+        Ui.choice(p, "Device", d.gear.name(), false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivityForResult(GearActivity.pick(TypedRunActivity.this, d.gear), PICK_GEAR);
+            }
+        });
+        if (!d.gear.workout() || !d.gear.steps()) Ui.body(p, d.gear.about() + ".");
 
         LinearLayout n = Ui.panel(page);
         line(n, "Distance (km)", field(String.format(Locale.US, "%.2f", d.metres / 1000.0),
@@ -134,11 +193,15 @@ public class TypedRunActivity extends BaseActivity {
 
         LinearLayout r = Ui.row(page);
         Ui.above(r, 20);
-        Ui.button(r, "Save", true, new View.OnClickListener() {
+        Ui.button(r, written != null ? "Save changes" : "Save", true, new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String problem = d.problemIn(store.typed(), now());
+                String problem = problem();
                 if (problem != null) {
                     alert("Not saved yet", problem);
+                    return;
+                }
+                if (written != null) {
+                    askToChange();
                     return;
                 }
                 SetJob.result = null;
@@ -146,7 +209,13 @@ public class TypedRunActivity extends BaseActivity {
                 finish();
             }
         });
-        if (!isNew) {
+        if (written != null) {
+            Ui.button(r, "Cancel", false, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    finish();
+                }
+            });
+        } else if (!isNew) {
             Ui.button(r, "Delete", false, new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     SetJob.result = null;
@@ -161,11 +230,53 @@ public class TypedRunActivity extends BaseActivity {
 
     private void refresh() {
         if (status == null) return;
-        title.setText("Saved as \"" + Titles.of(d.name) + "\"");
-        String problem = d.problemIn(store.typed(), now());
+        boolean workout = d.gear.workout() && (written == null || written.preset.writeSession);
+        title.setText(workout ? "Saved as \"" + Titles.of(d.name) + "\""
+                : "No workout is saved, so the name shows only in this app.");
+        String problem = problem();
         status.setText(problem != null ? problem : "Pace " + Ui.clock(d.pace()) + " /km, "
                 + Math.round(d.steps * 60f / d.seconds) + " steps per minute");
         status.setTextColor(getColor(problem != null ? R.color.heart : R.color.soft));
+    }
+
+    // ---- Changing what is written ----
+
+    private void askToChange() {
+        if (!ready() || changing) return;
+        Written other = Writer.overlapping(store, d.start, d.end(), written.id);
+        if (other == null) {
+            change();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("This overlaps another test")
+                .setMessage(other.preset.name + " already covers " + Ui.when(this, other.start) + " to "
+                        + Ui.time(this, other.end()) + ". The totals for that time would mix both.")
+                .setPositiveButton("Save anyway", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface i, int which) {
+                        change();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void change() {
+        changing = true;
+        final Preset p = d.over(written);
+        Writer.change(this, health, written, p, d.start, new Health.Done() {
+            @Override public void ok() {
+                tell(p.name + " changed");
+                finish();
+            }
+
+            @Override public void failed(String why) {
+                changing = false;
+                // The list may hold the newer version by now, which the next try has to go over.
+                Written w = store.written(written.id);
+                if (w != null) written = w;
+                alert("Not fully changed", why + "\n\nPart of the change may be in Health Connect. "
+                        + "Save again, or remove the test.");
+            }
+        });
     }
 
     private void pickDay() {

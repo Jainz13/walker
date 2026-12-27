@@ -37,7 +37,12 @@ public class FakeHealthConnect {
             e.execute(() -> r.onError(new HealthConnectException(HealthConnectException.ERROR_IO, "disk")));
             return;
         }
-        for (Record x : records) stored.put(key(x.getClass(), x.getMetadata().getClientRecordId()), x);
+        for (Record x : records) {
+            String k = key(x.getClass(), x.getMetadata().getClientRecordId());
+            Record old = stored.get(k);
+            if (old == null || x.getMetadata().getClientRecordVersion()
+                    > old.getMetadata().getClientRecordVersion()) stored.put(k, x);
+        }
         e.execute(() -> r.onResult(new InsertRecordsResponse(records)));
     }
 

@@ -5,8 +5,8 @@
 set -e
 cd "$(dirname "$0")"
 : "${FRAMEWORK:?Set FRAMEWORK to an Android 14 framework jar}"
-VERSION_CODE=5
-VERSION_NAME=1.4
+VERSION_CODE=6
+VERSION_NAME=1.5
 rm -rf build && mkdir -p build/gen build/classes dist
 aapt2 compile --dir app/res -o build/res.zip
 aapt2 link -o build/base.apk -I "$FRAMEWORK" --manifest app/AndroidManifest.xml --java build/gen \

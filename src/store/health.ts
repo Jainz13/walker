@@ -1,7 +1,7 @@
 import { formatCount, formatKmWithUnit } from '../core/format';
 import { buildPlan, Plan } from '../core/plan';
 import { isHoldPreset, isRunPreset } from '../core/preset';
-import { formatTitle } from '../core/titles';
+import { savedName } from '../core/titles';
 import { APP_PACKAGE, EntryKind, EntryKindValue, HealthEntry, TypedRun, Written } from '../core/types';
 import { store } from './storage';
 
@@ -361,7 +361,7 @@ export function beginWritten(preset: Written['preset'], start: number): Written 
     minutesWritten: 0,
     sessionWritten: false,
     status: 'live',
-    title: formatTitle(preset.name),
+    title: savedName(preset.name),
     set: '',
   };
 }

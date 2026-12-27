@@ -1,0 +1,51 @@
+name: Build the APK
+
+on:
+  push:
+    paths:
+      - 'walk-simulator/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: walk-simulator
+    env:
+      ANDROID_ALL: 14-robolectric-10818077
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Get the Android tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends aapt dalvik-exchange zipalign apksigner
+      - name: Get the Android 14 framework and the test libraries
+        run: |
+          mvn -q -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$RUNNER_TEMP/libs"
+          mvn -q -B dependency:copy -Dartifact="org.robolectric:android-all:$ANDROID_ALL" -DoutputDirectory="$RUNNER_TEMP/sdk"
+          echo "FRAMEWORK=$RUNNER_TEMP/sdk/android-all-$ANDROID_ALL.jar" >> "$GITHUB_ENV"
+          echo "LIBS=$RUNNER_TEMP/libs" >> "$GITHUB_ENV"
+          echo "SDK_DIR=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
+      - name: Build
+        run: sh ./build.sh
+      - name: Test
+        run: sh ./run-tests.sh
+      - name: Keep the APK and the pictures of the screens
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: walk-simulator
+          path: |
+            walk-simulator/dist/WalkSimulator.apk
+            walk-simulator/build/shots
+          if-no-files-found: ignore

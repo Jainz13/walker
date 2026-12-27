@@ -9,7 +9,7 @@ import {
 } from '../core/format';
 import { buildPlan } from '../core/plan';
 import { copyPreset, totalMinutes } from '../core/preset';
-import { cleanTitle, formatTitle, TITLE_LONGEST } from '../core/titles';
+import { savedName, TITLE_LONGEST } from '../core/titles';
 import { Preset } from '../core/types';
 import { ActionButton } from './Ui';
 
@@ -95,12 +95,12 @@ export function WriteTestModal({
   const plan = buildPlan(preset);
 
   const preview = preset.writeSession
-    ? `Saved as "${formatTitle(name)}"`
+    ? `Saved as "${savedName(name, preset.name)}"`
     : 'This test saves no workout, so the name shows only in this app.';
 
   const namedPreset = (): Preset => {
     const n = copyPreset(preset);
-    n.name = cleanTitle(name);
+    n.name = savedName(name, preset.name);
     return n;
   };
 
@@ -108,7 +108,7 @@ export function WriteTestModal({
     return (
       <Modal title="Choose start time" onClose={onClose}>
         <p className="mt-1 text-[14px] text-[var(--color-soft)]">
-          Pick when "{formatTitle(name)}" started ({mins} min).
+          Pick when "{savedName(name, preset.name)}" started ({mins} min).
         </p>
         <div className="mt-4 flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-[14px] text-[var(--color-soft)]">

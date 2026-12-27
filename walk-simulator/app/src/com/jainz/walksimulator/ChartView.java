@@ -26,7 +26,8 @@ final class ChartView extends View {
     void show(Plan p, int minutes) {
         plan = p;
         shown = minutes;
-        setContentDescription(Ui.totals(p, minutes) + ". " + Ui.heart(p, minutes));
+        String heart = Ui.heart(p, minutes);
+        setContentDescription(Ui.totals(p, minutes) + (heart.isEmpty() ? "" : ". " + heart));
         invalidate();
     }
 
@@ -43,14 +44,16 @@ final class ChartView extends View {
         for (int s : plan.steps) most = Math.max(most, s);
         float each = w / plan.minutes;
         float gap = each > Ui.dp(c, 4) ? Ui.dp(c, 1.5f) : 0;
+        boolean line = plan.preset.savesHeart();
         paint.setStyle(Paint.Style.FILL);
-        for (int m = 0; m < plan.minutes; m++) {
-            paint.setColor(plan.preset.stageAt(m).run ? color(R.color.field_run, R.color.run)
+        for (int m = 0; m < plan.minutes && plan.preset.savesSteps(); m++) {
+            paint.setColor(plan.preset.runsAt(m) ? color(R.color.field_run, R.color.run)
                     : color(R.color.field_walk, R.color.walk));
             paint.setAlpha(m < shown ? 255 : 80);
-            canvas.drawRect(m * each, h - plan.steps[m] / (float) most * h * 0.5f,
+            canvas.drawRect(m * each, h - plan.steps[m] / (float) most * h * (line ? 0.5f : 0.9f),
                     (m + 1) * each - gap, h, paint);
         }
+        if (!line) return;
         int lo = Integer.MAX_VALUE, hi = 0;
         for (int b : plan.bpm) {
             lo = Math.min(lo, b);

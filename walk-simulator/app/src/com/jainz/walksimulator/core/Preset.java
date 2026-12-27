@@ -36,13 +36,20 @@ public final class Preset {
     public static final String WALK = "walk";
     public static final String RUN = "run";
     public static final String HOLD = "hold";
+    /** Not on the watch: twelve hours with a few walks in them, as an all-day step count looks. */
+    public static final String DAY = "day";
+    public static final int DAY_MINUTES = 12 * 60;
     /** Beats either side of the target that count as on target, as on the watch. */
     public static final int BAND = 5;
+
+    /** The device named in every entry. */
+    public Gear gear = Gear.NONE;
 
     public int walkStepCm = 75;
     public int runStepCm = 100;
 
     public int totalMinutes() {
+        if (typed != null) return (typed.seconds + 59) / 60;
         int t = 0;
         for (Stage s : stages) t += s.minutes;
         return t;
@@ -56,13 +63,42 @@ public final class Preset {
 
     /** A test counts as a run when at least half of it is running. */
     public boolean isRun() {
-        return runMinutes() * 2 >= totalMinutes() && runMinutes() > 0;
+        return typed != null ? typed.run : stagesRun();
     }
 
-    /** Set for a run typed with its totals, which decide everything that is written. */
-    public TypedRun typed;
+    private boolean stagesRun() {
+        int run = runMinutes(), all = 0;
+        for (Stage s : stages) all += s.minutes;
+        return run > 0 && run * 2 >= all;
+    }
 
-    /** How long the test lasts; only a typed run can end part way through a minute. */
+    /** Whether a minute is running, for drawing it. */
+    public boolean runsAt(int minute) {
+        if (typed == null) return stageAt(minute).run;
+        if (patternSeconds == 0 || typed.run != stagesRun()) return typed.run;
+        return stageAt((int) ((long) minute * patternSeconds / typed.seconds)).run;
+    }
+
+    /** Set when the totals were typed. They decide everything that is written. */
+    public TypedRun typed;
+    /**
+     * Set when the totals were typed over a test that was written before: the length of its own
+     * pattern, which is stretched to them. 0 for a run typed from the start, which has none.
+     */
+    public int patternSeconds;
+    /** With a pattern: its heart rate was left alone, so it stays beat for beat. */
+    public boolean ownHeart;
+
+    /** The test as it was before totals were typed over it. */
+    Preset pattern() {
+        Preset p = copy();
+        p.typed = null;
+        p.patternSeconds = 0;
+        p.ownHeart = false;
+        return p;
+    }
+
+    /** How long the test lasts; only typed totals can end part way through a minute. */
     public int totalSeconds() {
         return typed != null ? typed.seconds : totalMinutes() * 60;
     }
@@ -71,8 +107,44 @@ public final class Preset {
         return HOLD.equals(watchTest);
     }
 
-    /** One of the watch's tests. Minutes are ignored for the 2-minute quick check. */
+    public boolean isDay() {
+        return DAY.equals(watchTest);
+    }
+
+    // What goes into Health Connect: what the test asks for, as far as its device can measure it.
+
+    public boolean savesSteps() {
+        return gear.steps();
+    }
+
+    public boolean savesDistance() {
+        return writeDistance && gear.distance();
+    }
+
+    public boolean savesHeart() {
+        return gear.heart();
+    }
+
+    public boolean savesWorkout() {
+        return writeSession && gear.workout();
+    }
+
+    /** A day in which most minutes have no steps. It is no workout, so none is saved. */
+    public static Preset day() {
+        Preset p = new Preset();
+        p.id = "watch-" + DAY;
+        p.watchTest = DAY;
+        p.name = "Day of steps";
+        p.sampleSeconds = 60;
+        p.writeSession = false;
+        // The steps come from the day's own pattern; this is only their average.
+        p.stages.add(new Stage(false, DAY_MINUTES, 14, 0));
+        return p;
+    }
+
+    /** One of the watch's tests. Minutes are ignored for the 2-minute quick check and the day. */
     public static Preset watch(String test, int minutes, int target) {
+        if (test.equals(DAY)) return day();
         Preset p = new Preset();
         p.id = "watch-" + test;
         p.watchTest = test;
@@ -140,7 +212,10 @@ public final class Preset {
                     .put("writeDistance", writeDistance).put("restingHr", restingHr)
                     .put("maxHr", maxHr).put("fitness", fitness)
                     .putOpt("watchTest", watchTest)
-                    .putOpt("typed", typed == null ? null : typed.toJson()).put("walkStepCm", walkStepCm).put("runStepCm", runStepCm);
+                    .putOpt("typed", typed == null ? null : typed.toJson())
+                    .put("patternSeconds", patternSeconds).put("ownHeart", ownHeart)
+                    .put("gear", gear.toJson())
+                    .put("walkStepCm", walkStepCm).put("runStepCm", runStepCm);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -158,6 +233,9 @@ public final class Preset {
         }
         p.watchTest = o.has("watchTest") ? o.getString("watchTest") : null;
         p.typed = o.has("typed") ? TypedRun.fromJson(o.getJSONObject("typed")) : null;
+        p.patternSeconds = o.optInt("patternSeconds");
+        p.ownHeart = o.optBoolean("ownHeart");
+        p.gear = Gear.fromJson(o.optJSONObject("gear"));
         p.natural = o.optBoolean("natural", p.natural);
         p.variation = o.optInt("variation", p.variation);
         p.seed = o.optInt("seed", p.seed);
@@ -178,6 +256,13 @@ public final class Preset {
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** The same test as if from another device. */
+    public Preset from(Gear g) {
+        Preset p = copy();
+        p.gear = g;
+        return p;
     }
 
     public static List<Preset> defaults() {

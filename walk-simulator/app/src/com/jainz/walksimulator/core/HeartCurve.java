@@ -22,9 +22,14 @@ public final class HeartCurve {
         return shape;
     }
 
-    /** The shape as whole beats whose mean is exactly average and whose highest is exactly max. */
+    /** The outline above, fitted to an average and a highest value. */
     public static int[] exact(int points, int seed, int average, int max) {
-        double[] shape = shape(points, seed);
+        return fit(shape(points, seed), average, max);
+    }
+
+    /** A shape as whole beats whose mean is exactly average and whose highest is exactly max. */
+    public static int[] fit(double[] shape, int average, int max) {
+        int points = shape.length;
         int peak = 0;
         double gap = 0;
         for (int i = 0; i < points; i++) if (shape[i] > shape[peak]) peak = i;

@@ -26,6 +26,30 @@ public final class Plan {
         steps = new int[minutes];
         metres = new double[minutes];
         seconds = p.totalSeconds();
+        if (p.typed != null && p.patternSeconds > 0) {
+            Plan own = Plan.of(p.pattern());
+            double[] walked = new double[own.minutes];
+            for (int m = 0; m < own.minutes; m++) walked[m] = own.steps[m];
+            for (int m = 0; m < minutes; m++) {
+                double a = secondsAt(m) / (double) seconds, b = secondsAt(m + 1) / (double) seconds;
+                steps[m] = (int) (Math.round(p.typed.steps * share(walked, p.patternSeconds, b))
+                        - Math.round(p.typed.steps * share(walked, p.patternSeconds, a)));
+                metres[m] = p.typed.metres * (share(own.metres, p.patternSeconds, b)
+                        - share(own.metres, p.patternSeconds, a));
+            }
+            double[] shape = new double[(seconds + p.sampleSeconds - 1) / p.sampleSeconds];
+            for (int i = 0; i < shape.length; i++) {
+                long second = (long) i * p.sampleSeconds * p.patternSeconds / seconds;
+                shape[i] = own.bpm[(int) (second / p.sampleSeconds)];
+            }
+            if (!p.ownHeart) {
+                bpm = HeartCurve.fit(shape, p.typed.averageHr, p.typed.maxHr);
+                return;
+            }
+            bpm = new int[shape.length];
+            for (int i = 0; i < bpm.length; i++) bpm[i] = (int) shape[i];
+            return;
+        }
         if (p.typed != null) {
             // Shared out evenly by time; running totals keep the sums exact.
             for (int m = 0; m < minutes; m++) {
@@ -35,6 +59,11 @@ public final class Plan {
             }
             bpm = HeartCurve.exact((seconds + p.sampleSeconds - 1) / p.sampleSeconds,
                     (int) (p.typed.start / 60 % 100_000), p.typed.averageHr, p.typed.maxHr);
+            return;
+        }
+        if (p.isDay()) {
+            walkTheDay(p, steps, metres);
+            bpm = dayHeartRate(p, steps);
             return;
         }
         for (int m = 0; m < minutes; m++) {
@@ -47,6 +76,16 @@ public final class Plan {
 
     public static Plan of(Preset p) {
         return new Plan(p);
+    }
+
+    /** How much of a pattern's total has gone by after a part, 0 to 1, of its time. */
+    private static double share(double[] perMinute, int patternSeconds, double part) {
+        double at = part * patternSeconds, before = 0, all = 0;
+        for (int m = 0; m < perMinute.length && m * 60 < patternSeconds; m++) {
+            all += perMinute[m];
+            before += perMinute[m] * Math.max(0, Math.min(1, (at - m * 60) / 60));
+        }
+        return all == 0 ? part : before / all;
     }
 
     /**
@@ -79,6 +118,42 @@ public final class Plan {
         for (int i = 0; i < out.length; i++) {
             int second = i * p.sampleSeconds;
             out[i] = from + (to - from) * Math.min(second, ramp) / ramp + wobble[second / 4 % 8];
+        }
+        return out;
+    }
+
+    /** The walks of a day: the minute each begins, how many minutes it takes, steps per minute. */
+    private static final int[][] WALKS = {
+        {10, 14, 104}, {50, 3, 60}, {100, 4, 72}, {150, 6, 85}, {200, 3, 55}, {270, 13, 98},
+        {315, 4, 66}, {380, 5, 74}, {450, 7, 88}, {520, 3, 58}, {555, 16, 108}, {630, 22, 112},
+        {690, 5, 64},
+    };
+
+    /** Steps in short walks with long gaps, no two minutes quite alike. */
+    private static void walkTheDay(Preset p, int[] steps, double[] metres) {
+        Random random = new Random(p.seed);
+        for (int[] walk : WALKS) {
+            for (int m = walk[0]; m < walk[0] + walk[1] && m < steps.length; m++) {
+                steps[m] = walk[2] + random.nextInt(17) - 8;
+                metres[m] = steps[m] * p.walkStepCm / 100.0;
+            }
+        }
+    }
+
+    /** Sitting a little above resting, rising with each walk and swaying a few beats. */
+    private static int[] dayHeartRate(Preset p, int[] steps) {
+        int seconds = steps.length * 60;
+        int[] out = new int[(seconds + p.sampleSeconds - 1) / p.sampleSeconds];
+        Random random = new Random(p.seed + 1);
+        double hr = p.restingHr + 8, sway = 0;
+        for (int t = 0, i = 0; t < seconds; t++) {
+            int s = steps[t / 60];
+            double target = 8 + (s == 0 ? p.restingHr : settledHr(p, new Stage(false, 1, s, 0)));
+            hr += (target - hr) / (target > hr ? 45 : 60);
+            if (t % p.sampleSeconds == 0) {
+                sway = 0.8 * sway + (random.nextDouble() * 2 - 1) * 2;
+                out[i++] = (int) Math.round(hr + sway);
+            }
         }
         return out;
     }
@@ -175,18 +250,20 @@ public final class Plan {
             line(b, "exercise_session", testId + "-x", startEpochSecond,
                     startEpochSecond + secondsAt(upToMinute), preset.isHold() ? "workout" : preset.isRun() ? "running" : "walking", "");
         }
-        for (int m = 0; m < upToMinute; m++) {
+        for (int m = 0; m < upToMinute && preset.savesSteps(); m++) {
+            if (steps[m] == 0) continue;
             long s = startEpochSecond + m * 60L;
             line(b, "steps", testId + "-s" + m, s, startEpochSecond + secondsAt(m + 1), String.valueOf(steps[m]), "steps");
         }
-        if (preset.writeDistance) {
+        if (preset.savesDistance()) {
             for (int m = 0; m < upToMinute; m++) {
+                if (metres[m] == 0) continue;
                 long s = startEpochSecond + m * 60L;
                 line(b, "distance", testId + "-d" + m, s, startEpochSecond + secondsAt(m + 1),
                         String.format(Locale.US, "%.2f", metres[m]), "m");
             }
         }
-        for (int m = 0; m < upToMinute; m++) {
+        for (int m = 0; m < upToMinute && preset.savesHeart(); m++) {
             for (int i = firstSample(m); i < firstSample(m + 1); i++) {
                 long at = startEpochSecond + (long) i * preset.sampleSeconds;
                 line(b, "heart_rate", testId + "-h" + m, at, at, String.valueOf(bpm[i]), "bpm");

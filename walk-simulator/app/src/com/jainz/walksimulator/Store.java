@@ -2,6 +2,7 @@ package com.jainz.walksimulator;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.jainz.walksimulator.core.Gear;
 import com.jainz.walksimulator.core.Preset;
 import com.jainz.walksimulator.core.TypedRun;
 import com.jainz.walksimulator.core.Written;
@@ -11,6 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Saved tests and the list of what was written, kept only on this phone. */
 final class Store {
@@ -55,6 +57,21 @@ final class Store {
         List<Preset> l = presets();
         for (int i = l.size() - 1; i >= 0; i--) if (l.get(i).id.equals(id)) l.remove(i);
         putPresets(l);
+    }
+
+    /** The device new tests are written as coming from. */
+    Gear gear() {
+        String raw = prefs.getString("gear", null);
+        if (raw == null) return Gear.FIRST;
+        try {
+            return Gear.fromJson(new JSONObject(raw));
+        } catch (JSONException e) {
+            return Gear.FIRST;
+        }
+    }
+
+    void putGear(Gear g) {
+        prefs.edit().putString("gear", g.toJson().toString()).commit();
     }
 
     private void putPresets(List<Preset> l) {
