@@ -27,15 +27,14 @@ import com.jainz.walksimulator.core.Titles;
 import com.jainz.walksimulator.core.Written;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * All traffic with Health Connect. A record can name the phone or watch it stands in for, but it
- * is always marked as a manual entry and carries this app's own name as its source, so no other
- * app on the phone can take it for something a sensor recorded.
+ * All traffic with Health Connect. A record can name the phone or watch it stands in for, and
+ * uses either manual entry or automatically recorded metadata depending on the toggle setting.
+ * It always carries this app's own name as its source.
  */
 class Health {
     static final String[] PERMISSIONS = {
@@ -51,6 +50,17 @@ class Health {
     private static final int PAGE = 1000;
     /** Enough for days of data; past this the screen says the list is cut. */
     static final int MOST = 10_000;
+
+    /** Toggle for testing: false = manual entry (default), true = automatically recorded. */
+    private static volatile boolean recordAsAutomatic = false;
+
+    static void setRecordAsAutomatic(boolean automatic) {
+        recordAsAutomatic = automatic;
+    }
+
+    static boolean isRecordAsAutomatic() {
+        return recordAsAutomatic;
+    }
 
     interface Done {
         void ok();
@@ -91,10 +101,17 @@ class Health {
     // ---- Building records ----
 
     private static Metadata metadata(Written w, String suffix) {
+        return metadata(w, suffix, recordAsAutomatic);
+    }
+
+    private static Metadata metadata(Written w, String suffix, boolean automatic) {
+        int method = automatic
+                ? Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED
+                : Metadata.RECORDING_METHOD_MANUAL_ENTRY;
         Metadata.Builder b = new Metadata.Builder()
                 .setClientRecordId(w.id + suffix)
                 .setClientRecordVersion(w.version)
-                .setRecordingMethod(Metadata.RECORDING_METHOD_MANUAL_ENTRY);
+                .setRecordingMethod(method);
         Gear g = w.preset.gear;
         if (!g.kind.isEmpty()) {
             Device.Builder d = new Device.Builder().setType(type(g));
@@ -116,15 +133,19 @@ class Health {
 
     /** Steps, distance and heart rate for minutes [from, to), as far as its device has them. */
     static List<Record> minuteRecords(Written w, Plan plan, int from, int to) {
+        return minuteRecords(w, plan, from, to, recordAsAutomatic);
+    }
+
+    static List<Record> minuteRecords(Written w, Plan plan, int from, int to, boolean automatic) {
         List<Record> out = new ArrayList<Record>();
         for (int m = from; m < to; m++) {
             Instant a = Instant.ofEpochSecond(w.start + m * 60L);
             Instant b = Instant.ofEpochSecond(w.start + plan.secondsAt(m + 1));
             if (w.preset.savesSteps() && plan.steps[m] > 0) {
-                out.add(new StepsRecord.Builder(metadata(w, "-s" + m), a, b, plan.steps[m]).build());
+                out.add(new StepsRecord.Builder(metadata(w, "-s" + m, automatic), a, b, plan.steps[m]).build());
             }
             if (w.preset.savesDistance() && plan.metres[m] > 0) {
-                out.add(new DistanceRecord.Builder(metadata(w, "-d" + m), a, b,
+                out.add(new DistanceRecord.Builder(metadata(w, "-d" + m, automatic), a, b,
                         Length.fromMeters(plan.metres[m])).build());
             }
             if (!w.preset.savesHeart()) continue;
@@ -135,18 +156,22 @@ class Health {
                         Instant.ofEpochSecond(w.start + (long) i * w.preset.sampleSeconds)));
             }
             if (!samples.isEmpty()) {
-                out.add(new HeartRateRecord.Builder(metadata(w, "-h" + m), a, b, samples).build());
+                out.add(new HeartRateRecord.Builder(metadata(w, "-h" + m, automatic), a, b, samples).build());
             }
         }
         return out;
     }
 
     static Record sessionRecord(Written w) {
+        return sessionRecord(w, recordAsAutomatic);
+    }
+
+    static Record sessionRecord(Written w, boolean automatic) {
         // The watch saves its heart rate test as cardio training, not as a walk or a run.
         int type = w.preset.isHold() ? ExerciseSessionType.EXERCISE_SESSION_TYPE_OTHER_WORKOUT
                 : w.preset.isRun() ? ExerciseSessionType.EXERCISE_SESSION_TYPE_RUNNING
                 : ExerciseSessionType.EXERCISE_SESSION_TYPE_WALKING;
-        ExerciseSessionRecord.Builder b = new ExerciseSessionRecord.Builder(metadata(w, "-x"),
+        ExerciseSessionRecord.Builder b = new ExerciseSessionRecord.Builder(metadata(w, "-x", automatic),
                 Instant.ofEpochSecond(w.start), Instant.ofEpochSecond(w.end()), type)
                 .setNotes("Test data written by Walk Simulator. Not real exercise.");
         String title = Titles.of(w.preset.name);
